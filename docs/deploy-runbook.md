@@ -52,7 +52,7 @@ After the launch, remove the context with `doctl auth remove --context oees`, an
 
 Before you start, read `HANDOFF.md`: **Blocks the launch** first, then **Decisions to check**, then the rest.
 
-1. **CHANGES** — Create the repository and protect `main`. Do these steps in this order. A ruleset that requires a pull request can refuse the push that creates `main`. So `main` gets the import commit first, and the ruleset comes next. No app exists yet, so no push deploys.
+1. **CHANGES** — Create the repository and protect `main`. Do these steps in this order. The ruleset of the repository requires a pull request, so it can refuse the push that creates `main`. So `main` gets the import commit first, and the ruleset of the repository comes next. The `oees` org ruleset `baseline-main` applies from the start, so choose who does step 1.1.4 before you start. No app exists yet, so no push deploys.
    1. **CHANGES** (local only) — Record the zip as it came. Unzip it into a new, empty folder that you keep until the launch. Commit the tree unchanged as the first commit on `main`, before any change. _The import ran on 30 November 2026. The `grep` line is new: it prints nothing on the template tree._
 
       ```bash
@@ -95,7 +95,9 @@ Before you start, read `HANDOFF.md`: **Blocks the launch** first, then **Decisio
         -F allow_merge_commit=false -F allow_squash_merge=false -F allow_rebase_merge=true
       ```
 
-   4. **CHANGES** — Push `main`. It holds only the import commit. _Ran on 30 November 2026._
+   4. **CHANGES** — Push `main`. It holds only the import commit. The `oees` org ruleset `baseline-main` applies to `main` before this push, and it requires a pull request. Org admins and one team can bypass it. So an org admin or a member of that bypass team does this push. _Ran on 30 November 2026, by an account that can always bypass `baseline-main`. Not yet run by a person who cannot bypass it: verify once._
+
+      If GitHub refuses the push with `GH013: Repository rule violations found for refs/heads/main`, nothing reached GitHub. Do not change a ruleset. Do not ask for a bypass for your own account. Ask an org admin or a member of the bypass team to do steps 1.1.1 and 1.1.4 with the same zip, in their own folder. Your local `main` then has a different import commit. So clone `oees/<site>` into a new folder, and continue there at step 1.1.5.
 
       ```bash
       git remote add origin git@github.com:oees/<site>.git
