@@ -31,15 +31,32 @@ Every service the browser loads or calls: fonts, analytics, tag managers, maps, 
 
 ## For review
 
+Tech reads this section first: **Blocks the launch**, then **Decisions to check**.
+
+### Blocks the launch
+
+Each open item that stops the launch, with its owner and a date. For example: legal text that is still a placeholder (privacy policy, cookie notice, conditions), or an approval that has not arrived.
+
+<"None.">
+
+### Decisions to check
+
 Decisions that tech should check before the deploy. List each one with the reason:
 
 - anything outside the template's stack (a new framework, library with a large footprint, or service);
 - every change to `.do/app.yaml`, `.github/`, `Makefile`, `vite.config.ts`, the `package.json` scripts or `scripts/`;
 - prices, tariffs or savings figures on a page, and where they come from;
-- legal text that still needs approval (privacy policy, cookie notice, conditions);
 - files larger than 5 MB.
 
 <"None.">
+
+## Approvals
+
+Each approval that the launch needs: the lead time from tech, the data protection officer, legal, and the owner of each price or figure on a page. Give each one the date of the request and the answer.
+
+| Approval | Who gives it | Asked on | Answer                                  |
+| -------- | ------------ | -------- | --------------------------------------- |
+| <…>      | <…>          | <date>   | <the answer and its date, or "waiting"> |
 
 ## Checks
 
