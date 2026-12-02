@@ -61,11 +61,26 @@ Before you start, read `HANDOFF.md`: **Blocks the launch** first, then **Decisio
       cd <site>-import/<site>
       git init -b main
       git add -A
-      git ls-files | grep -v '^\.claude/' | grep -iE '(^|/)\.env$|\.pem$|\.key$|secret'   # must print nothing
+      git ls-files | grep -v '^\.claude/' | grep -iE '(^|/)\.env$|\.pem$|\.key$|secret|gitleaks'   # must print nothing
       git commit -m "Import <site> from marketing"
       ```
 
-      The `grep` leaves out `.claude/`, because the generated rule `.claude/rules/secrets.md` always matches. The `secrets` job of CI (gitleaks) is the real gate (step 6 below).
+      The `grep` leaves out `.claude/`, because the generated rule `.claude/rules/secrets.md` always matches. It also finds a `.gitleaks.toml` or a `.gitleaksignore`. Such a file in the zip can hide a secret from gitleaks.
+
+      Then scan the import commit with gitleaks, before anything reaches GitHub. This needs Docker on the laptop. Use the image of the `secrets` job in `.github/workflows/ci.yml` of the template, with its digest. Do not take the image from the zip: nobody has reviewed the zip yet. `--redact` keeps the secret out of the output. _Not yet run: verify once._
+
+      ```bash
+      docker run --rm --volume "$PWD:/repo" \
+        ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+        git --no-banner --redact --verbose /repo
+      ```
+
+      The last line must say `no leaks found`. If gitleaks finds a leak, do not push. Do these steps in order:
+      1. Rotate the secret now.
+      2. Tell the owner which file holds the secret. Ask for a clean zip.
+      3. Start this step again in a new, empty folder. The git history of the old folder holds the secret, so delete the old folder. An agent asks before it deletes it.
+
+      The `secrets` job of CI scans the import commit again on GitHub (step 6 below).
 
    2. **CHANGES** — Create the empty repository. Do not add a README, a licence or a `.gitignore`. _Ran on 30 November 2026._
 
@@ -119,7 +134,7 @@ Before you start, read `HANDOFF.md`: **Blocks the launch** first, then **Decisio
 
       The ruleset requires a pull request with one approval, the `ci` checks `check` and `secrets`, and a branch that is up to date. It blocks force pushes and deletions. Nobody can bypass it, admins included: every push to `main` deploys.
 
-   6. **READ-ONLY** — Check the merge methods, the ruleset, and the `ci` run of the push. On a push to `main`, the `secrets` job scans the whole history. A pull request scans only its own commits. So this run is the only scan of the import commit. _The first two commands ran on 30 November 2026. The last two are not yet run: verify once._
+   6. **READ-ONLY** — Check the merge methods, the ruleset, and the `ci` run of the push. On a push to `main`, the `secrets` job scans the whole history. A pull request scans only its own commits. So this run is the only scan of the import commit on GitHub. _The first two commands ran on 30 November 2026. The last two are not yet run: verify once._
 
       ```bash
       gh api repos/oees/<site> --jq '{allow_merge_commit, allow_squash_merge, allow_rebase_merge}'
@@ -128,7 +143,19 @@ Before you start, read `HANDOFF.md`: **Blocks the launch** first, then **Decisio
       gh run watch "$RUN_ID" --repo oees/<site> --exit-status
       ```
 
-      If `secrets` fails, stop. Rotate the secret now, then follow [`troubleshooting.md`](troubleshooting.md). If only `check` fails, continue: you fix the cause on the import branch.
+      If `secrets` fails, stop. Do not scrub the history of `main`: that needs a force push, and the ruleset blocks it. The repository holds only the import commit, and no app exists yet. So start the repository again. Do these steps in order:
+      1. **CHANGES** — Rotate the secret now. GitHub can restore a deleted repository for 90 days, so the rotation comes first.
+      2. **CHANGES** — Ask an org admin for explicit permission to delete `oees/<site>`. With that permission, a person with admin rights on the repository deletes it. An agent never deletes it. `gh repo delete` asks you to type the name of the repository. _Not yet run: verify once._
+
+         ```bash
+         gh auth refresh -h github.com -s delete_repo
+         gh repo delete oees/<site>
+         ```
+
+      3. Tell the owner which file holds the secret. Ask for a clean zip.
+      4. Start again at step 1.1.1, in a new, empty folder.
+
+      If only `check` fails, continue: you fix the cause on the import branch.
 
    7. **CHANGES** — Give the DigitalOcean GitHub app access to `oees/<site>`. Do this in the GitHub settings of the `oees` organisation, under the installed GitHub apps.
 
@@ -282,6 +309,11 @@ The owner continues from the last zip that they have, not from `main`. So the ch
   git switch -c import/<yyyy-mm-dd>
   rsync -a --delete --exclude .git "$IMPORT/<site>/" ./
   git add -A && git commit -m "Import <site> from marketing"
+  ```
+
+  Before the push, scan the branch with the `docker run` command of step 1.1.1. The last line must say `no leaks found`. If gitleaks finds a leak, do not push. Rotate the secret, and ask the owner for a clean zip. Then start the import again on a new branch. _Not yet run: verify once._
+
+  ```bash
   git push -u origin HEAD
   ```
 
