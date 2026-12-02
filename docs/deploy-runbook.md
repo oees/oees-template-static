@@ -237,7 +237,10 @@ The org has not decided who approves when one tech person does the whole import 
 
    Then the admin merges with `gh pr merge <number> --repo oees/<site> --rebase --admin`. This bypasses `baseline-main`. The repository ruleset has no bypass, so its checks still apply.
 
-3. Treat this as an exception, not as the default. Write the reason, the ruleset change and the pull request numbers under **Approvals** in `HANDOFF.md`. When a second reviewer is available again, run the commands of item 2 with `--argjson n 1`. Write the date under **Approvals**.
+3. Treat this as an exception, not as the default. While the approvals are at 0, an org admin can merge alone, and each merge deploys to production. So close the exception in the same session:
+   1. **CHANGES** — Right after the last admin merge, run the commands of item 2 with `--argjson n 1`. The last command must print 1. If GitHub refuses the body, send the JSON of step 1.1 again: it has 1 approval.
+   2. Write the reason, the ruleset change, the pull request numbers and the date of the reset under **Approvals** in `HANDOFF.md`.
+   3. If the approvals must stay at 0 after this session, write that under **Blocks the launch** in `HANDOFF.md`. Give it an owner and a date to set the approvals back to 1.
 
 _On the first `oees-template` site, the repository admin set the approvals to 0 with a PUT of the full JSON, and merged with `--admin`. This ran on 30 November and 1 December 2026. The `jq` form above is not yet run: verify once._
 
