@@ -87,11 +87,37 @@ Before you start, read `HANDOFF.md`: **Blocks the launch** first, then **Decisio
       git push -u origin main
       ```
 
-   5. **CHANGES** — Protect `main` with a ruleset:
-      - Require a pull request with one approval.
-      - Require the `ci` checks `check` and `secrets`, and require the branch to be up to date before the merge.
-      - Block force pushes and deletions.
-      - Allow nobody to bypass the rule, admins included: every push to `main` deploys.
+   5. **CHANGES** — Create the ruleset of `main`. The `oees` org ruleset `baseline-main` also applies to `main`, so read **Who approves** (below) first. _Ran on 30 November 2026, with the `image` check of `oees-template`. A static site has only `check` and `secrets`._
+
+      ```bash
+      gh api --method POST repos/oees/<site>/rulesets --input - <<'EOF'
+      {
+        "name": "main",
+        "target": "branch",
+        "enforcement": "active",
+        "bypass_actors": [],
+        "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+        "rules": [
+          {"type": "deletion"},
+          {"type": "non_fast_forward"},
+          {"type": "pull_request", "parameters": {
+            "required_approving_review_count": 1,
+            "dismiss_stale_reviews_on_push": false,
+            "require_code_owner_review": false,
+            "require_last_push_approval": false,
+            "required_review_thread_resolution": false,
+            "allowed_merge_methods": ["rebase"]
+          }},
+          {"type": "required_status_checks", "parameters": {
+            "strict_required_status_checks_policy": true,
+            "required_status_checks": [{"context": "check"}, {"context": "secrets"}]
+          }}
+        ]
+      }
+      EOF
+      ```
+
+      The ruleset requires a pull request with one approval, the `ci` checks `check` and `secrets`, and a branch that is up to date. It blocks force pushes and deletions. Nobody can bypass it, admins included: every push to `main` deploys.
 
    6. **READ-ONLY** — Check the merge methods, the ruleset, and the `ci` run of the push. On a push to `main`, the `secrets` job scans the whole history. A pull request scans only its own commits. So this run is the only scan of the import commit. _The first two commands ran on 30 November 2026. The last two are not yet run: verify once._
 
@@ -139,7 +165,7 @@ Before you start, read `HANDOFF.md`: **Blocks the launch** first, then **Decisio
    ```
 
 6. **READ-ONLY** — `doctl apps spec validate .do/app.yaml` _Ran on 1 December 2026._
-7. **CHANGES** — Merge with rebase. No app exists yet, so nothing deploys. To veto, request changes or close the pull request, and tell the owner what to change.
+7. **CHANGES** — When `check` and `secrets` are green and a second person approved, a human merges with rebase (**Who approves**, below). No app exists yet, so nothing deploys. To veto, request changes or close the pull request, and tell the owner what to change.
 8. **CHANGES** — Create the app from the merged `main` only. App Platform builds `main` and deploys it. From now on, each merge deploys. The output gives the app ID. _Ran on 1 December 2026._
 
    ```bash
@@ -157,6 +183,34 @@ Before you start, read `HANDOFF.md`: **Blocks the launch** first, then **Decisio
    ```
 
    The newest deployment must be `ACTIVE`. A build error is a real defect: read the build log, and fix the cause in a pull request. Then do the smoke test (section 5) on the default ingress host.
+
+### Who approves
+
+Two rulesets apply to `main`. _Read with `gh api` on 2 December 2026._
+
+- The ruleset of the repository (step 1.1): one approval, the checks `check` and `secrets`, and no bypass. With it, nobody can merge without the approval of a second person, not even an org admin.
+- The `oees` org ruleset `baseline-main`. It requires one approval, a review from a code owner (only for files that a `CODEOWNERS` file names), an approval after the last push, resolved threads and a linear history. It allows rebase merges only. A push after an approval dismisses that approval. Org admins and one team can bypass it.
+
+GitHub never lets the author approve their own pull request. The approver must not be the last person who pushed.
+
+The org has not decided who approves when one tech person does the whole import (decision O-2 in the template backlog of the `oees-web-infra` skill). Until it decides:
+
+1. Name a second tech reviewer before the zip arrives. This is the normal path.
+2. If no second reviewer exists, an org admin can merge alone. First, in a separate **CHANGES** step, set the approvals of the repository ruleset to 0. The last command must print 0. If GitHub refuses the body, send the JSON of step 1.1 again with 0 approvals.
+
+   ```bash
+   RID="$(gh api repos/oees/<site>/rulesets --jq '.[] | select(.source_type == "Repository" and .name == "main") | .id')"
+   gh api "repos/oees/<site>/rulesets/$RID" \
+     | jq --argjson n 0 '{rules: [.rules[] | if .type == "pull_request" then .parameters.required_approving_review_count = $n else . end]}' \
+     | gh api --method PUT "repos/oees/<site>/rulesets/$RID" --input -
+   gh api "repos/oees/<site>/rulesets/$RID" --jq '.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count'
+   ```
+
+   Then the admin merges with `gh pr merge <number> --repo oees/<site> --rebase --admin`. This bypasses `baseline-main`. The repository ruleset has no bypass, so its checks still apply.
+
+3. Treat this as an exception, not as the default. Write the reason, the ruleset change and the pull request numbers under **Approvals** in `HANDOFF.md`. When a second reviewer is available again, run the commands of item 2 with `--argjson n 1`. Write the date under **Approvals**.
+
+_On the first `oees-template` site, the repository admin set the approvals to 0 with a PUT of the full JSON, and merged with `--admin`. This ran on 30 November and 1 December 2026. The `jq` form above is not yet run: verify once._
 
 ## 2. Change the app configuration
 
